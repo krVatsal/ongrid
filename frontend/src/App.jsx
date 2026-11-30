@@ -304,17 +304,23 @@ function App() {
           Sum on this page: <strong>${pageTotal}</strong>
         </p>
         <div className="chart-wrap">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={monthlyByCat} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#38444d" />
-              <XAxis dataKey="name" stroke="#8b98a5" />
-              <YAxis stroke="#8b98a5" />
-              <Tooltip
-                contentStyle={{ background: "#1a1f26", border: "1px solid #38444d" }}
-              />
-              <Bar dataKey="amt" fill="#1d9bf0" name="Total" />
-            </BarChart>
-          </ResponsiveContainer>
+          {monthlyByCat.length === 0 ? (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: "#8b98a5" }}>
+              No expense records found for {year}-{String(month).padStart(2, "0")}.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={monthlyByCat} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#38444d" />
+                <XAxis dataKey="name" stroke="#8b98a5" />
+                <YAxis stroke="#8b98a5" />
+                <Tooltip
+                  contentStyle={{ background: "#1a1f26", border: "1px solid #38444d" }}
+                />
+                <Bar dataKey="amt" fill="#1d9bf0" name="Total" />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </div>
 
