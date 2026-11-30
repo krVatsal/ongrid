@@ -59,9 +59,9 @@ function App() {
     try {
       const r = await fetch(`${API}/reports/monthly-trend`);
       const data = await r.json();
-      const series = data.monthly_series.map((row) => ({
-        month: row.month,
-        total: row.total,
+      const series = (data.trend_rows || data.monthly_series || []).map((row) => ({
+        period: row.period || row.month,
+        spend: Number(row.spend ?? row.total ?? 0),
       }));
       setTrendData(series);
     } catch (e) {
@@ -99,12 +99,37 @@ function App() {
     }
   };
 
+  const removeCategory = async (id) => {
+    setMsg("");
+    const r = await fetch(`${API}/categories/${id}`, { method: "DELETE" });
+    if (r.ok) {
+      loadCategories();
+      loadExpenses();
+      loadMonthlyReport();
+      loadTrend();
+    } else {
+      const j = await r.json().catch(() => ({}));
+      setMsg(j.error || "Failed to delete category");
+    }
+  };
+
   const addExpense = async (e) => {
     e.preventDefault();
     setMsg("");
-    const dateStr =
-      form.expense_date ||
-      new Date().toISOString().slice(0, 10);
+    if (!form.category_id) {
+      setMsg("Please select a category");
+      return;
+    }
+    const amtNum = parseFloat(form.amount);
+    if (!form.amount || isNaN(amtNum) || amtNum <= 0) {
+      setMsg("Please enter a valid positive amount");
+      return;
+    }
+
+    const d = new Date();
+    const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const dateStr = form.expense_date || todayStr;
+
     const r = await fetch(`${API}/expenses`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -116,7 +141,12 @@ function App() {
       }),
     });
     if (r.ok) {
-      setForm((f) => ({ ...f, amount: "", description: "" }));
+      setForm({
+        category_id: "",
+        amount: "",
+        description: "",
+        expense_date: "",
+      });
       loadExpenses();
       loadMonthlyReport();
       loadTrend();
@@ -127,14 +157,22 @@ function App() {
   };
 
   const removeExpense = async (id) => {
-    await fetch(`${API}/expenses/${id}`, { method: "DELETE" });
-    loadExpenses();
-    loadMonthlyReport();
-    loadTrend();
+    const r = await fetch(`${API}/expenses/${id}`, { method: "DELETE" });
+    if (r.ok) {
+      if (expenses.length === 1 && page > 1) {
+        setPage((p) => p - 1);
+      } else {
+        loadExpenses();
+      }
+      loadMonthlyReport();
+      loadTrend();
+    }
   };
 
-  const pageTotal = expenses.reduce((a, e) => a + e.amount, 0);
-  const totalPages = Math.max(1, Math.floor(total / perPage));
+  const pageTotal = expenses
+    .reduce((a, e) => a + parseFloat(e.amount || 0), 0)
+    .toFixed(2);
+  const totalPages = Math.max(1, Math.ceil(total / perPage));
 
   return (
     <>
@@ -153,9 +191,24 @@ function App() {
           </div>
           <button type="submit">Add category</button>
         </form>
-        <p className="muted">
-          {categories.map((c) => c.name).join(", ") || "No categories yet."}
-        </p>
+        <div className="category-list">
+          {categories.length === 0 && (
+            <p className="muted">No categories yet.</p>
+          )}
+          {categories.map((c) => (
+            <span key={c.id} className="category-pill">
+              {c.name}
+              <button
+                type="button"
+                className="category-delete-btn"
+                onClick={() => removeCategory(c.id)}
+                title="Delete category"
+              >
+                ✕
+              </button>
+            </span>
+          ))}
+        </div>
       </div>
 
       <div className="card">
@@ -227,7 +280,10 @@ function App() {
             <input
               type="number"
               value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
+              onChange={(e) => {
+                const val = parseInt(e.target.value, 10);
+                if (!isNaN(val)) setYear(val);
+              }}
             />
           </div>
           <div>
@@ -237,12 +293,15 @@ function App() {
               min={1}
               max={12}
               value={month}
-              onChange={(e) => setMonth(Number(e.target.value))}
+              onChange={(e) => {
+                const val = parseInt(e.target.value, 10);
+                if (!isNaN(val) && val >= 1 && val <= 12) setMonth(val);
+              }}
             />
           </div>
         </div>
         <p className="muted">
-          Sum on this page (strings): <strong>{String(pageTotal)}</strong>
+          Sum on this page: <strong>${pageTotal}</strong>
         </p>
         <div className="chart-wrap">
           <ResponsiveContainer width="100%" height="100%">
@@ -253,7 +312,7 @@ function App() {
               <Tooltip
                 contentStyle={{ background: "#1a1f26", border: "1px solid #38444d" }}
               />
-              <Bar dataKey="value" fill="#1d9bf0" name="Total" />
+              <Bar dataKey="amt" fill="#1d9bf0" name="Total" />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -267,12 +326,12 @@ function App() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={trendData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#38444d" />
-                <XAxis dataKey="month" stroke="#8b98a5" />
+                <XAxis dataKey="period" stroke="#8b98a5" />
                 <YAxis stroke="#8b98a5" />
                 <Tooltip
                   contentStyle={{ background: "#1a1f26", border: "1px solid #38444d" }}
                 />
-                <Bar dataKey="total" fill="#7856ff" name="Spend" />
+                <Bar dataKey="spend" fill="#7856ff" name="Spend" />
               </BarChart>
             </ResponsiveContainer>
           </div>
